@@ -1,0 +1,155 @@
+:root,
+[data-theme="dark"] {
+  --bg: #070b14;
+  --surface: #0f1726;
+  --surface2: #16233a;
+  --text: #e5eaf2;
+  --muted: #8b98ad;
+  --accent: #3b82f6;
+  --accent-text: #ffffff;
+  --danger: #f87171;
+  --warn: #fbbf24;
+  --ok: #34d399;
+  --border: #1f2c44;
+}
+
+[data-theme="light"] {
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface2: #eef2f9;
+  --text: #16233a;
+  --muted: #5b6b84;
+  --accent: #2563eb;
+  --accent-text: #ffffff;
+  --danger: #dc2626;
+  --warn: #b45309;
+  --ok: #059669;
+  --border: #dbe3ef;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.45;
+}
+
+#app { max-width: 640px; margin: 0 auto; padding: 20px 16px 110px; }
+h1 { font-size: 26px; margin: 4px 0; }
+h2 { font-size: 19px; margin: 24px 0 10px; }
+h3 { font-size: 16px; margin: 0 0 12px; }
+h4 { font-size: 14px; margin: 16px 0 8px; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.hidden { display: none !important; }
+.page-header { margin-bottom: 16px; }
+.page-header p { margin: 2px 0; }
+.back { display: inline-block; margin-bottom: 12px; text-decoration: none; }
+
+#tabbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+#tabbar a {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+  color: var(--muted);
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+  font-size: 21px;
+}
+#tabbar a span { display: block; font-size: 11px; margin-top: 2px; }
+#tabbar a.active { color: var(--accent); }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  margin: 12px 0;
+  display: block;
+  color: var(--text);
+  text-decoration: none;
+}
+a.card:active { background: var(--surface2); }
+
+.stats { display: flex; gap: 10px; }
+.stat {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  text-align: center;
+}
+.stat-value { font-size: 18px; font-weight: 700; }
+.stat-label { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+.banner {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+
+.list { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gap { gap: 8px; }
+.col { display: flex; flex-direction: column; }
+
+.btn {
+  display: inline-block;
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+}
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn-danger { color: var(--danger); }
+.btn-icon { padding: 6px 10px; }
+
+.badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.badge-ok { color: var(--ok); background: var(--surface2); }
+.badge-warn { color: var(--warn); background: var(--surface2); }
+.badge-danger { color: var(--danger); background: var(--surface2); }
+
+.targa { font-size: 18px; letter-spacing: 1px; }
+
+.field { display: block; margin: 10px 0; }
+.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+input, select, textarea {
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 16px;
+}
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form { border-top: 1px dashed var(--border); margin-top: 10px; padding-top: 4px; }
+
+details.card summary { cursor: pointer; font-weight: 600; list-style: none; }
+details.card summary::-webkit-details-marker { display: none; }
+details.card summary::before { content: "▸ "; color: var(--muted); }
+details.card[open] summary::before { content: "▾ "; }
+
+ol { padding-left: 20px; }
+.note { font-size: 14px; }

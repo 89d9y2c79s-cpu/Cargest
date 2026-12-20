@@ -85,7 +85,7 @@
     const kmLim = entroKm == null ? 1000 : entroKm;
     const giorni = m && m.prossimaData ? giorniAllaData(m.prossimaData, oggiStr) : null;
     let deltaKm = null;
-    if (m && m.prossimoKm != null && kmAttuali != null && isFinite(Number(kmAttuali))) {
+    if (m && m.prossimoKm != null && kmAttuali != null && isFinite(Number(kmAttuali)) && Number(kmAttuali) > 0) {
       deltaKm = Number(m.prossimoKm) - Number(kmAttuali);
     }
     let stato = 'nessuna';

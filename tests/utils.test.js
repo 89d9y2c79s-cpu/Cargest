@@ -57,6 +57,9 @@ assert.strictEqual(st.stato, 'ok');
 st = U.statoProssimaManutenzione({ prossimoKm: 11000 }, null, '2026-01-01');
 assert.strictEqual(st.stato, 'nessuna');
 
+st = U.statoProssimaManutenzione({ prossimoKm: 11000 }, 0, '2026-01-01');
+assert.strictEqual(st.stato, 'nessuna');
+
 st = U.statoProssimaManutenzione({ prossimaData: '2026-12-01', prossimoKm: 10000 }, 10500, '2026-01-01');
 assert.strictEqual(st.stato, 'scaduta');
 

@@ -118,6 +118,14 @@
       '</form>';
   }
 
+  function formKm(mezzo) {
+    return '<form data-kind="km" class="form hidden" id="form-km">' +
+      '<input type="hidden" name="id" value="' + esc(mezzo.id) + '">' +
+      '<label class="field"><span>Nuovi chilometri attuali</span>' +
+      '<input type="number" name="km" min="0" step="1" required value="' + esc(mezzo.km || '') + '"></label>' +
+      '<button class="btn btn-primary" type="submit">Salva km</button></form>';
+  }
+
   function formManutenzione(mezzoId) {
     return '<form data-kind="manutenzione" class="form hidden" id="form-manutenzione">' +
       '<input type="hidden" name="id" value="">' +
@@ -173,9 +181,19 @@
       if (m.prossimaData || m.prossimoKm != null) {
         righe.push('Prossima: ' + descrizioneProssima(m));
       }
+      let infoKm = '';
+      if (m.prossimoKm != null) {
+        if (m.kmIntervento != null && Number(m.prossimoKm) > Number(m.kmIntervento)) {
+          infoKm = 'Intervallo previsto: ' + formatNumber(Number(m.prossimoKm) - Number(m.kmIntervento)) + ' km';
+        }
+        if (mezzo.km != null && Number(mezzo.km) > 0) {
+          infoKm += (infoKm ? ' · ' : '') + 'Km attuali: ' + formatNumber(mezzo.km) + ' km';
+        }
+      }
       return '<div class="row"><div>' +
         '<span class="badge badge-cat">' + esc(m.categoria || 'Ordinaria') + '</span> <strong>' + esc(m.tipo) + '</strong>' +
         '<div class="muted small">' + esc(righe.join(' · ')) + '</div>' +
+        (infoKm ? '<div class="muted small">' + esc(infoKm) + '</div>' : '') +
         (m.importo != null ? '<div class="small">' + U.formatEuro(m.importo) + '</div>' : '') +
         (m.note ? '<div class="muted small">📝 ' + esc(m.note) + '</div>' : '') +
         '</div><div class="col gap end">' + badgeManutenzione(m, mezzo.km, oggi) +
@@ -308,7 +326,10 @@
       '<button class="btn" data-action="toggle-form" data-target="form-mezzo">Modifica</button>' +
       '<button class="btn btn-danger" data-action="del" data-store="mezzi" data-id="' + esc(mezzo.id) + '">Elimina mezzo</button></div>';
     html += formMezzo(mezzo);
-    if (mezzo.km) html += '<p class="muted">Chilometri attuali: ' + formatNumber(mezzo.km) + ' km</p>';
+    html += '<div class="row gap"><p class="muted">Chilometri attuali: ' +
+      (mezzo.km ? formatNumber(mezzo.km) + ' km' : 'non rilevati') + '</p>' +
+      '<button class="btn btn-icon" data-action="toggle-form" data-target="form-km" aria-label="Aggiorna km">✏️</button></div>';
+    html += formKm(mezzo);
     if (mezzo.note) html += '<p class="note">📝 ' + esc(mezzo.note) + '</p>';
 
     const hasAlerts = manutenzioni.some(function (m) {
@@ -462,13 +483,21 @@
     if (kind === 'manutenzione') {
       const existingId = val('id');
       const existing = existingId ? await DB.get('manutenzioni', existingId) : null;
+      const kmIntervento = num('kmIntervento');
+      if (kmIntervento != null) {
+        const mezzo = await DB.get('mezzi', val('mezzoId'));
+        if (mezzo && (mezzo.km == null || Number(mezzo.km) <= 0 || kmIntervento > Number(mezzo.km))) {
+          mezzo.km = kmIntervento;
+          await DB.put('mezzi', mezzo);
+        }
+      }
       await DB.put('manutenzioni', {
         id: existingId || U.uid(),
         mezzoId: val('mezzoId'),
         categoria: val('categoria'),
         tipo: val('tipo'),
         dataIntervento: val('dataIntervento'),
-        kmIntervento: num('kmIntervento'),
+        kmIntervento: kmIntervento,
         prossimaData: val('prossimaData'),
         prossimoKm: num('prossimoKm'),
         importo: num('importo'),
@@ -476,6 +505,16 @@
         createdAt: existing ? existing.createdAt : new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
+      render();
+      return;
+    }
+
+    if (kind === 'km') {
+      const mezzo = await DB.get('mezzi', val('id'));
+      if (mezzo) {
+        mezzo.km = num('km');
+        await DB.put('mezzi', mezzo);
+      }
       render();
       return;
     }

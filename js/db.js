@@ -2,16 +2,38 @@
   'use strict';
 
   const DB_NAME = 'cargest';
-  const DB_VERSION = 1;
-  const STORES = ['mezzi', 'scadenze', 'rifornimenti', 'spese', 'assegnazioni'];
+  const DB_VERSION = 2;
+  const STORES = ['mezzi', 'manutenzioni', 'rifornimenti', 'spese', 'assegnazioni'];
   const INDEXES = {
     mezzi: ['targa'],
-    scadenze: ['mezzoId', 'data'],
+    manutenzioni: ['mezzoId', 'prossimaData'],
     rifornimenti: ['mezzoId', 'data'],
     spese: ['mezzoId', 'data'],
     assegnazioni: ['mezzoId'],
   };
+  const MAP_TIPI = { Gomme: 'Pneumatici' };
   let dbPromise = null;
+
+  function categoriaPerTipo(tipo) {
+    return tipo === 'Bollo' || tipo === 'Assicurazione' || tipo === 'Revisione' ? 'Adempimenti' : 'Ordinaria';
+  }
+
+  function convertiScadenza(s) {
+    return {
+      id: s.id,
+      mezzoId: s.mezzoId,
+      categoria: categoriaPerTipo(s.tipo),
+      tipo: MAP_TIPI[s.tipo] || s.tipo || 'Altro',
+      dataIntervento: '',
+      kmIntervento: null,
+      prossimaData: s.data || '',
+      prossimoKm: s.km != null ? s.km : null,
+      importo: null,
+      note: s.note || '',
+      createdAt: s.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
 
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -19,7 +41,8 @@
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = function (event) {
         const db = event.target.result;
-        STORES.forEach(function (name) {
+        const transaction = event.target.transaction;
+        Object.keys(INDEXES).forEach(function (name) {
           if (!db.objectStoreNames.contains(name)) {
             const st = db.createObjectStore(name, { keyPath: 'id' });
             INDEXES[name].forEach(function (idx) {
@@ -27,6 +50,16 @@
             });
           }
         });
+        if (event.oldVersion < 2 && db.objectStoreNames.contains('scadenze')) {
+          const getReq = transaction.objectStore('scadenze').getAll();
+          getReq.onsuccess = function () {
+            const target = transaction.objectStore('manutenzioni');
+            getReq.result.forEach(function (s) {
+              target.put(convertiScadenza(s));
+            });
+            db.deleteObjectStore('scadenze');
+          };
+        }
       };
       req.onsuccess = function () { resolve(req.result); };
       req.onerror = function () { reject(req.error); };
@@ -70,7 +103,7 @@
       }, Promise.resolve());
     },
     exportAll: function () {
-      const data = { app: 'cargest', version: 1, exportedAt: new Date().toISOString(), stores: {} };
+      const data = { app: 'cargest', version: 2, exportedAt: new Date().toISOString(), stores: {} };
       return STORES.reduce(function (p, store) {
         return p.then(function () {
           return DB.getAll(store).then(function (rows) { data.stores[store] = rows; });
@@ -90,6 +123,12 @@
               p = p.then(function () { return DB.put(store, row); });
             }
           });
+        });
+        const legacy = Array.isArray(data.stores.scadenze) ? data.stores.scadenze : [];
+        legacy.forEach(function (s) {
+          if (s && s.id) {
+            p = p.then(function () { return DB.put('manutenzioni', convertiScadenza(s)); });
+          }
         });
         return p;
       });

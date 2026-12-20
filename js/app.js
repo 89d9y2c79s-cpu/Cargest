@@ -4,9 +4,16 @@
   const U = window.CargestUtils;
   const DB = window.CargestDB;
 
-  const TIPI_SCADENZA = ['Tagliando', 'Bollo', 'Assicurazione', 'Revisione', 'Gomme', 'Altro'];
-  const CATEGORIE_SPESA = ['Manutenzione', 'Gomme/pneumatici', 'Pedaggi', 'Assicurazione', 'Bollo/tasse', 'Altro'];
+  const CATALOGO = {
+    Ordinaria: ['Tagliando', 'Filtro aria', 'Filtro abitacolo', 'Candele', 'Pastiglie freno', 'Dischi freno', 'Cinghia di distribuzione', 'Liquido freni', 'Batteria', 'Pneumatici', 'Altro'],
+    Straordinaria: ['Frizione', 'Ammortizzatori', 'Turbo', 'Alternatore', 'Cambio', 'Motore', 'Climatizzazione', 'Impianto elettrico', 'Altro'],
+    Adempimenti: ['Bollo', 'Assicurazione', 'Revisione', 'Altro'],
+  };
+  const CATEGORIE = ['Ordinaria', 'Straordinaria', 'Adempimenti'];
   const ALIMENTAZIONI = ['Benzina', 'Diesel', 'GPL', 'Metano', 'Elettrico', 'Ibrido', 'Altro'];
+  const CATEGORIE_SPESA = ['Manutenzione', 'Gomme/pneumatici', 'Pedaggi', 'Assicurazione', 'Bollo/tasse', 'Altro'];
+
+  let pageData = { manutenzioni: [] };
 
   function esc(s) { return U.escapeHtml(s); }
   function $(sel) { return document.querySelector(sel); }
@@ -27,21 +34,58 @@
 
   function byDataAsc(a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : 0; }
   function byDataDesc(a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; }
+  function byTarga(a, b) { return (a.targa || '') < (b.targa || '') ? -1 : 1; }
 
   function go(hash) {
     if (location.hash === hash) render();
     else location.hash = hash;
   }
 
-  function badgeScadenza(scadenza, oggi) {
-    const st = U.statoScadenza(scadenza.data, oggi);
+  function mezzoIcon(extraClass) {
+    return '<img src="./icons/icon-192.png" class="mezzo-icon' + (extraClass ? ' ' + extraClass : '') + '" alt="">';
+  }
+
+  function badgeManutenzione(m, kmAttuali, oggi) {
+    const st = U.statoProssimaManutenzione(m, kmAttuali, oggi);
     if (st.stato === 'scaduta') {
-      return '<span class="badge badge-danger">Scaduta da ' + Math.abs(st.giorni) + ' gg</span>';
+      if (st.giorni != null && st.giorni < 0) {
+        return '<span class="badge badge-danger">Scaduta da ' + Math.abs(st.giorni) + ' gg</span>';
+      }
+      if (st.deltaKm != null && st.deltaKm <= 0) {
+        return '<span class="badge badge-danger">Scaduta di ' + Math.abs(st.deltaKm) + ' km</span>';
+      }
+      return '<span class="badge badge-danger">Scaduta</span>';
     }
     if (st.stato === 'scadente') {
-      return '<span class="badge badge-warn">' + (st.giorni === 0 ? 'Scade oggi' : 'Tra ' + st.giorni + ' gg') + '</span>';
+      if (st.giorni != null && st.giorni <= 30) {
+        return '<span class="badge badge-warn">' + (st.giorni === 0 ? 'Scade oggi' : 'Tra ' + st.giorni + ' gg') + '</span>';
+      }
+      if (st.deltaKm != null) {
+        return '<span class="badge badge-warn">Tra ' + st.deltaKm + ' km</span>';
+      }
+      return '<span class="badge badge-warn">In scadenza</span>';
     }
-    return '<span class="badge badge-ok">OK</span>';
+    return '';
+  }
+
+  function badgePerMezzo(manutenzioni, mezzo, oggi) {
+    let worst = '';
+    manutenzioni.forEach(function (x) {
+      if (x.mezzoId !== mezzo.id) return;
+      const st = U.statoProssimaManutenzione(x, mezzo.km, oggi);
+      if (st.stato === 'scaduta') worst = 'scaduta';
+      else if (st.stato === 'scadente' && worst !== 'scaduta') worst = 'scadente';
+    });
+    if (worst === 'scaduta') return '<span class="badge badge-danger">Manutenzione scaduta</span>';
+    if (worst === 'scadente') return '<span class="badge badge-warn">In scadenza</span>';
+    return '';
+  }
+
+  function descrizioneProssima(m) {
+    const parts = [];
+    if (m.prossimaData) parts.push(U.formatData(m.prossimaData));
+    if (m.prossimoKm != null) parts.push('a ' + formatNumber(m.prossimoKm) + ' km');
+    return parts.length ? parts.join(' · ') : 'Senza data/km di prossimo intervento';
   }
 
   function delButton(store, id, mezzoId) {
@@ -68,79 +112,97 @@
       '<label class="field"><span>Anno</span><input name="anno" type="number" min="1950" max="2100" value="' + esc(m.anno || '') + '"></label>' +
       '<label class="field"><span>Alimentazione</span><select name="alimentazione">' + options(ALIMENTAZIONI, m.alimentazione) + '</select></label>' +
       '</div>' +
-      '<label class="field"><span>Chilometri attuale</span><input name="km" type="number" min="0" step="1" value="' + esc(m.km || '') + '"></label>' +
+      '<label class="field"><span>Chilometri attuali</span><input name="km" type="number" min="0" step="1" value="' + esc(m.km || '') + '"></label>' +
       '<label class="field"><span>Note</span><textarea name="note" rows="2">' + esc(m.note || '') + '</textarea></label>' +
       '<button class="btn btn-primary" type="submit">Salva mezzo</button>' +
       '</form>';
   }
 
-  function formScadenza(mezzoId) {
-    return '<form data-kind="scadenza" class="form hidden" id="form-scadenza">' +
+  function formManutenzione(mezzoId) {
+    return '<form data-kind="manutenzione" class="form hidden" id="form-manutenzione">' +
+      '<input type="hidden" name="id" value="">' +
       '<input type="hidden" name="mezzoId" value="' + esc(mezzoId) + '">' +
-      '<h4>Aggiungi scadenza</h4>' +
+      '<h4>Registra manutenzione</h4>' +
       '<div class="grid2">' +
-      '<label class="field"><span>Tipo *</span><select name="tipo">' + options(TIPI_SCADENZA) + '</select></label>' +
-      '<label class="field"><span>Data *</span><input type="date" name="data" required></label>' +
+      '<label class="field"><span>Categoria *</span><select name="categoria">' + options(CATEGORIE) + '</select></label>' +
+      '<label class="field"><span>Tipo *</span><select name="tipo">' + options(CATALOGO.Ordinaria) + '</select></label>' +
       '</div>' +
-      '<label class="field"><span>Km (opzionale)</span><input type="number" name="km" min="0" step="1"></label>' +
+      '<div class="grid2">' +
+      '<label class="field"><span>Data intervento</span><input type="date" name="dataIntervento"></label>' +
+      '<label class="field"><span>Km intervento</span><input type="number" name="kmIntervento" min="0" step="1"></label>' +
+      '</div>' +
+      '<div class="grid2">' +
+      '<label class="field"><span>Prossima data</span><input type="date" name="prossimaData"></label>' +
+      '<label class="field"><span>Prossimi km</span><input type="number" name="prossimoKm" min="0" step="1"></label>' +
+      '</div>' +
+      '<p class="muted small">Indicare data o km di prossimo intervento attiva gli avvisi in home.</p>' +
+      '<label class="field"><span>Importo (€)</span><input type="number" name="importo" min="0" step="0.01"></label>' +
       '<label class="field"><span>Note</span><input name="note"></label>' +
-      '<button class="btn btn-primary" type="submit">Salva scadenza</button></form>';
+      '<button class="btn btn-primary" type="submit">Salva manutenzione</button></form>';
   }
 
-  function formRifornimento(mezzoId) {
-    return '<form data-kind="rifornimento" class="form hidden" id="form-rifornimento">' +
-      '<input type="hidden" name="mezzoId" value="' + esc(mezzoId) + '">' +
-      '<h4>Aggiungi rifornimento</h4>' +
-      '<label class="field"><span>Data *</span><input type="date" name="data" required></label>' +
-      '<div class="grid2">' +
-      '<label class="field"><span>Km *</span><input type="number" name="km" min="0" step="1" required></label>' +
-      '<label class="field"><span>Litri *</span><input type="number" name="litri" min="0" step="0.01" required></label>' +
-      '</div>' +
-      '<label class="field"><span>Importo (€) *</span><input type="number" name="importo" min="0" step="0.01" required></label>' +
-      '<label class="field"><span>Note</span><input name="note"></label>' +
-      '<button class="btn btn-primary" type="submit">Salva rifornimento</button></form>';
+  function popolaTipi(categoria, selected) {
+    const sel = document.querySelector('#form-manutenzione [name=tipo]');
+    if (sel) sel.innerHTML = options(CATALOGO[categoria] || CATALOGO.Ordinaria, selected);
   }
 
-  function formSpesa(mezzoId) {
-    return '<form data-kind="spesa" class="form hidden" id="form-spesa">' +
-      '<input type="hidden" name="mezzoId" value="' + esc(mezzoId) + '">' +
-      '<h4>Aggiungi spesa</h4>' +
-      '<div class="grid2">' +
-      '<label class="field"><span>Data *</span><input type="date" name="data" required></label>' +
-      '<label class="field"><span>Categoria</span><select name="categoria">' + options(CATEGORIE_SPESA) + '</select></label>' +
-      '</div>' +
-      '<label class="field"><span>Importo (€) *</span><input type="number" name="importo" min="0" step="0.01" required></label>' +
-      '<label class="field"><span>Note</span><input name="note"></label>' +
-      '<button class="btn btn-primary" type="submit">Salva spesa</button></form>';
+  function resetFormManutenzione() {
+    const form = document.getElementById('form-manutenzione');
+    if (!form) return;
+    form.reset();
+    form.querySelector('[name=id]').value = '';
+    form.querySelector('h4').textContent = 'Registra manutenzione';
+    popolaTipi(form.querySelector('[name=categoria]').value, null);
   }
 
-  function formAssegnazione(mezzoId) {
-    return '<form data-kind="assegnazione" class="form hidden" id="form-assegnazione">' +
-      '<input type="hidden" name="mezzoId" value="' + esc(mezzoId) + '">' +
-      '<h4>Aggiungi assegnazione</h4>' +
-      '<label class="field"><span>A nome di *</span><input name="nome" required placeholder="Mario Rossi"></label>' +
-      '<div class="grid2">' +
-      '<label class="field"><span>Dal</span><input type="date" name="dal"></label>' +
-      '<label class="field"><span>Al</span><input type="date" name="al"></label>' +
-      '</div>' +
-      '<label class="field"><span>Note</span><input name="note"></label>' +
-      '<button class="btn btn-primary" type="submit">Salva assegnazione</button></form>';
+  function manutenzioniList(manutenzioni, mezzo, oggi) {
+    if (!manutenzioni.length) return '<p class="muted">Nessuna manutenzione registrata.</p>';
+    const ord = manutenzioni.slice().sort(function (a, b) {
+      const ka = a.dataIntervento || a.prossimaData || '';
+      const kb = b.dataIntervento || b.prossimaData || '';
+      return ka < kb ? 1 : ka > kb ? -1 : 0;
+    });
+    return '<div class="list">' + ord.map(function (m) {
+      const righe = [];
+      if (m.dataIntervento) {
+        righe.push('Fatto il ' + U.formatData(m.dataIntervento) +
+          (m.kmIntervento != null ? ' a ' + formatNumber(m.kmIntervento) + ' km' : ''));
+      } else {
+        righe.push('Intervento non datato');
+      }
+      if (m.prossimaData || m.prossimoKm != null) {
+        righe.push('Prossima: ' + descrizioneProssima(m));
+      }
+      return '<div class="row"><div>' +
+        '<span class="badge badge-cat">' + esc(m.categoria || 'Ordinaria') + '</span> <strong>' + esc(m.tipo) + '</strong>' +
+        '<div class="muted small">' + esc(righe.join(' · ')) + '</div>' +
+        (m.importo != null ? '<div class="small">' + U.formatEuro(m.importo) + '</div>' : '') +
+        (m.note ? '<div class="muted small">📝 ' + esc(m.note) + '</div>' : '') +
+        '</div><div class="col gap end">' + badgeManutenzione(m, mezzo.km, oggi) +
+        '<div class="row gap">' +
+        '<button class="btn btn-icon" data-action="edit-manutenzione" data-id="' + esc(m.id) + '" aria-label="Modifica">✏️</button>' +
+        delButton('manutenzioni', m.id, mezzo.id) +
+        '</div></div></div>';
+    }).join('') + '</div>';
   }
 
   async function viewHome() {
-    const results = await Promise.all([DB.getAll('mezzi'), DB.getAll('scadenze'), DB.getAll('spese')]);
-    const mezzi = results[0];
-    const scadenze = results[1];
+    const results = await Promise.all([DB.getAll('mezzi'), DB.getAll('manutenzioni'), DB.getAll('spese')]);
+    const mezzi = results[0].slice().sort(byTarga);
+    const manutenzioni = results[1];
     const spese = results[2];
     const oggi = U.todayISO();
+    const kmPerMezzo = {};
+    mezzi.forEach(function (m) { kmPerMezzo[m.id] = m.km; });
     const targaDi = function (id) {
       const m = mezzi.find(function (x) { return x.id === id; });
       return m ? m.targa : '?';
     };
-    const inScadenza = U.scadenzeInScadenza(scadenze, oggi, 30);
+    const inScadenza = U.manutenzioniInScadenza(manutenzioni, kmPerMezzo, oggi, 30, 1000);
     const mese = oggi.slice(0, 7);
     const speseMese = spese.filter(function (s) { return (s.data || '').slice(0, 7) === mese; })
       .reduce(function (a, s) { return a + Number(s.importo || 0); }, 0);
+    const ultimeSpese = spese.slice().sort(byDataDesc).slice(0, 4);
     const lastExport = localStorage.getItem('cargest-last-export');
     const giorniDaExport = lastExport ? U.giorniAllaData(oggi, lastExport) : 9999;
 
@@ -152,26 +214,54 @@
     }
     html += '<section class="stats">' +
       statCard(mezzi.length, 'Mezzi') +
-      statCard(inScadenza.length, 'Scadenze ≤ 30 gg') +
+      statCard(inScadenza.length, 'Manut. in scadenza') +
       statCard(U.formatEuro(speseMese), 'Spese del mese') +
       '</section>';
-    html += '<h2>Scadenze in arrivo</h2>';
-    if (!inScadenza.length) {
-      html += '<p class="muted">Nessuna scadenza nei prossimi 30 giorni. ✅</p>';
+
+    html += '<h2>I tuoi mezzi</h2>';
+    if (!mezzi.length) {
+      html += '<p class="muted">Nessun mezzo. <a href="#/mezzi">Aggiungi il primo</a>.</p>';
     } else {
-      html += '<div class="list">' + inScadenza.map(function (s) {
-        return '<div class="row"><div><strong>' + esc(s.tipo) + '</strong> · ' + esc(targaDi(s.mezzoId)) +
-          '<div class="muted small">' + U.formatData(s.data) + '</div></div>' +
-          badgeScadenza(s, oggi) + '</div>';
+      html += '<div class="list">' + mezzi.map(function (m) {
+        return '<a class="card mezzo-row" href="#/mezzo/' + esc(m.id) + '">' +
+          mezzoIcon() +
+          '<div class="grow"><strong class="targa">' + esc(m.targa) + '</strong>' +
+          '<div class="muted small">' + esc([m.marca, m.modello].filter(Boolean).join(' ')) +
+          (m.km ? ' · ' + formatNumber(m.km) + ' km' : '') + '</div></div>' +
+          badgePerMezzo(manutenzioni, m, oggi) + '</a>';
       }).join('') + '</div>';
     }
-    html += '<p><a class="btn" href="#/mezzi">Vai ai mezzi →</a></p>';
+
+    html += '<h2>Manutenzioni in scadenza</h2>';
+    if (!inScadenza.length) {
+      html += '<p class="muted">Nessuna manutenzione scaduta o in scadenza (30 gg / 1.000 km). ✅</p>';
+    } else {
+      html += '<div class="list">' + inScadenza.map(function (m) {
+        return '<div class="row"><div><span class="badge badge-cat">' + esc(m.categoria || 'Ordinaria') + '</span> ' +
+          '<strong>' + esc(m.tipo) + '</strong> · ' + esc(targaDi(m.mezzoId)) +
+          '<div class="muted small">' + esc(descrizioneProssima(m)) + '</div></div>' +
+          badgeManutenzione(m, kmPerMezzo[m.mezzoId], oggi) + '</div>';
+      }).join('') + '</div>';
+    }
+
+    html += '<h2>Ultime spese</h2>';
+    if (!ultimeSpese.length) {
+      html += '<p class="muted">Nessuna spesa registrata.</p>';
+    } else {
+      html += '<div class="list">' + ultimeSpese.map(function (s) {
+        return '<div class="row"><div><strong>' + U.formatData(s.data) + '</strong> · ' +
+          esc(targaDi(s.mezzoId)) + ' · ' + esc(s.categoria || 'Altro') + '</div>' +
+          '<strong>' + U.formatEuro(s.importo) + '</strong></div>';
+      }).join('') + '</div>';
+    }
     return html;
   }
 
   async function viewMezzi() {
-    const mezzi = await DB.getAll('mezzi');
-    mezzi.sort(function (a, b) { return (a.targa || '') < (b.targa || '') ? -1 : 1; });
+    const results = await Promise.all([DB.getAll('mezzi'), DB.getAll('manutenzioni')]);
+    const mezzi = results[0].slice().sort(byTarga);
+    const manutenzioni = results[1];
+    const oggi = U.todayISO();
     let html = '<header class="page-header"><h1>Mezzi</h1></header>';
     html += '<button class="btn btn-primary" data-action="toggle-form" data-target="form-mezzo">＋ Aggiungi mezzo</button>';
     html += formMezzo(null);
@@ -179,54 +269,41 @@
       html += '<p class="muted">Nessun mezzo ancora. Aggiungi il tuo primo veicolo.</p>';
       return html;
     }
-    const scadenze = await DB.getAll('scadenze');
-    const oggi = U.todayISO();
-    html += '<div class="cards">';
     mezzi.forEach(function (m) {
-      const prox = scadenze.filter(function (s) { return s.mezzoId === m.id; }).sort(byDataAsc)[0];
       html += '<a class="card mezzo-card" href="#/mezzo/' + esc(m.id) + '">' +
-        '<div class="row"><strong class="targa">' + esc(m.targa) + '</strong>' +
-        (prox ? badgeScadenza(prox, oggi) : '') + '</div>' +
+        '<div class="row">' + mezzoIcon() +
+        '<strong class="targa grow">' + esc(m.targa) + '</strong>' +
+        badgePerMezzo(manutenzioni, m, oggi) + '</div>' +
         '<div class="muted">' + esc([m.marca, m.modello].filter(Boolean).join(' ')) +
         (m.anno ? ' · ' + esc(m.anno) : '') + '</div>' +
         (m.km ? '<div class="muted small">' + formatNumber(m.km) + ' km</div>' : '') +
-        (prox ? '<div class="small">Prossima: ' + esc(prox.tipo) + ' · ' + U.formatData(prox.data) + '</div>' : '') +
         '</a>';
     });
-    html += '</div>';
     return html;
-  }
-
-  function scadenzeList(scadenze, oggi, mezzoId) {
-    if (!scadenze.length) return '<p class="muted">Nessuna scadenza registrata.</p>';
-    return '<div class="list">' + scadenze.map(function (s) {
-      return '<div class="row"><div><strong>' + esc(s.tipo) + '</strong> · ' + U.formatData(s.data) +
-        (s.km ? '<div class="muted small">a ' + formatNumber(s.km) + ' km</div>' : '') +
-        (s.note ? '<div class="muted small">📝 ' + esc(s.note) + '</div>' : '') +
-        '</div><div class="row gap">' + badgeScadenza(s, oggi) + delButton('scadenze', s.id, mezzoId) + '</div></div>';
-    }).join('') + '</div>';
   }
 
   async function viewMezzo(id) {
     const mezzo = await DB.get('mezzi', id);
     if (!mezzo) return '<p>Mezzo non trovato. <a href="#/mezzi">Torna ai mezzi</a></p>';
     const results = await Promise.all([
-      DB.byIndex('scadenze', 'mezzoId', id),
+      DB.byIndex('manutenzioni', 'mezzoId', id),
       DB.byIndex('rifornimenti', 'mezzoId', id),
       DB.byIndex('spese', 'mezzoId', id),
       DB.byIndex('assegnazioni', 'mezzoId', id),
     ]);
-    const scadenze = results[0].sort(byDataAsc);
+    const manutenzioni = results[0];
     const rifornimenti = results[1].sort(byDataDesc);
     const spese = results[2].sort(byDataDesc);
     const assegnazioni = results[3].sort(byDataDesc);
+    pageData.manutenzioni = manutenzioni;
     const oggi = U.todayISO();
 
     let html = '<a href="#/mezzi" class="back">← Mezzi</a>';
-    html += '<header class="page-header"><h1>' + esc(mezzo.targa) + '</h1><p class="muted">' +
+    html += '<header class="page-header mezzo-head">' + mezzoIcon('mezzo-icon-lg') +
+      '<div><h1>' + esc(mezzo.targa) + '</h1><p class="muted">' +
       esc([mezzo.marca, mezzo.modello].filter(Boolean).join(' ')) +
       (mezzo.anno ? ' · ' + esc(mezzo.anno) : '') +
-      (mezzo.alimentazione ? ' · ' + esc(mezzo.alimentazione) : '') + '</p></header>';
+      (mezzo.alimentazione ? ' · ' + esc(mezzo.alimentazione) : '') + '</p></div></header>';
     html += '<div class="row gap">' +
       '<button class="btn" data-action="toggle-form" data-target="form-mezzo">Modifica</button>' +
       '<button class="btn btn-danger" data-action="del" data-store="mezzi" data-id="' + esc(mezzo.id) + '">Elimina mezzo</button></div>';
@@ -234,10 +311,15 @@
     if (mezzo.km) html += '<p class="muted">Chilometri attuali: ' + formatNumber(mezzo.km) + ' km</p>';
     if (mezzo.note) html += '<p class="note">📝 ' + esc(mezzo.note) + '</p>';
 
-    const hasAlerts = scadenze.some(function (s) { return U.statoScadenza(s.data, oggi).stato !== 'ok'; });
-    html += '<details class="card"' + (hasAlerts ? ' open' : '') + '><summary>⚠️ Scadenze (' + scadenze.length + ')</summary>' +
-      '<button class="btn" data-action="toggle-form" data-target="form-scadenza">＋ Aggiungi scadenza</button>' +
-      scadenzeList(scadenze, oggi, id) + formScadenza(id) + '</details>';
+    const hasAlerts = manutenzioni.some(function (m) {
+      const st = U.statoProssimaManutenzione(m, mezzo.km, oggi);
+      return st.stato === 'scaduta' || st.stato === 'scadente';
+    });
+    html += '<details class="card"' + (hasAlerts ? ' open' : '') + '><summary>🔧 Manutenzioni e scadenze (' + manutenzioni.length + ')</summary>' +
+      '<button class="btn" data-action="toggle-form" data-target="form-manutenzione">＋ Registra manutenzione</button>' +
+      manutenzioniList(manutenzioni, mezzo, oggi) +
+      formManutenzione(id) +
+      '</details>';
 
     const asc = rifornimenti.slice().sort(byDataAsc);
     const consumoPerId = {};
@@ -285,6 +367,46 @@
       formAssegnazione(id) + '</details>';
 
     return html;
+  }
+
+  function formRifornimento(mezzoId) {
+    return '<form data-kind="rifornimento" class="form hidden" id="form-rifornimento">' +
+      '<input type="hidden" name="mezzoId" value="' + esc(mezzoId) + '">' +
+      '<h4>Aggiungi rifornimento</h4>' +
+      '<label class="field"><span>Data *</span><input type="date" name="data" required></label>' +
+      '<div class="grid2">' +
+      '<label class="field"><span>Km *</span><input type="number" name="km" min="0" step="1" required></label>' +
+      '<label class="field"><span>Litri *</span><input type="number" name="litri" min="0" step="0.01" required></label>' +
+      '</div>' +
+      '<label class="field"><span>Importo (€) *</span><input type="number" name="importo" min="0" step="0.01" required></label>' +
+      '<label class="field"><span>Note</span><input name="note"></label>' +
+      '<button class="btn btn-primary" type="submit">Salva rifornimento</button></form>';
+  }
+
+  function formSpesa(mezzoId) {
+    return '<form data-kind="spesa" class="form hidden" id="form-spesa">' +
+      '<input type="hidden" name="mezzoId" value="' + esc(mezzoId) + '">' +
+      '<h4>Aggiungi spesa</h4>' +
+      '<div class="grid2">' +
+      '<label class="field"><span>Data *</span><input type="date" name="data" required></label>' +
+      '<label class="field"><span>Categoria</span><select name="categoria">' + options(CATEGORIE_SPESA) + '</select></label>' +
+      '</div>' +
+      '<label class="field"><span>Importo (€) *</span><input type="number" name="importo" min="0" step="0.01" required></label>' +
+      '<label class="field"><span>Note</span><input name="note"></label>' +
+      '<button class="btn btn-primary" type="submit">Salva spesa</button></form>';
+  }
+
+  function formAssegnazione(mezzoId) {
+    return '<form data-kind="assegnazione" class="form hidden" id="form-assegnazione">' +
+      '<input type="hidden" name="mezzoId" value="' + esc(mezzoId) + '">' +
+      '<h4>Aggiungi assegnazione</h4>' +
+      '<label class="field"><span>A nome di *</span><input name="nome" required placeholder="Mario Rossi"></label>' +
+      '<div class="grid2">' +
+      '<label class="field"><span>Dal</span><input type="date" name="dal"></label>' +
+      '<label class="field"><span>Al</span><input type="date" name="al"></label>' +
+      '</div>' +
+      '<label class="field"><span>Note</span><input name="note"></label>' +
+      '<button class="btn btn-primary" type="submit">Salva assegnazione</button></form>';
   }
 
   async function viewImpostazioni() {
@@ -337,10 +459,29 @@
       return;
     }
 
+    if (kind === 'manutenzione') {
+      const existingId = val('id');
+      const existing = existingId ? await DB.get('manutenzioni', existingId) : null;
+      await DB.put('manutenzioni', {
+        id: existingId || U.uid(),
+        mezzoId: val('mezzoId'),
+        categoria: val('categoria'),
+        tipo: val('tipo'),
+        dataIntervento: val('dataIntervento'),
+        kmIntervento: num('kmIntervento'),
+        prossimaData: val('prossimaData'),
+        prossimoKm: num('prossimoKm'),
+        importo: num('importo'),
+        note: val('note'),
+        createdAt: existing ? existing.createdAt : new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      render();
+      return;
+    }
+
     const mezzoId = val('mezzoId');
-    if (kind === 'scadenza') {
-      await DB.put('scadenze', { id: U.uid(), mezzoId: mezzoId, tipo: val('tipo'), data: val('data'), km: num('km'), note: val('note') });
-    } else if (kind === 'rifornimento') {
+    if (kind === 'rifornimento') {
       await DB.put('rifornimenti', { id: U.uid(), mezzoId: mezzoId, data: val('data'), km: num('km'), litri: num('litri'), importo: num('importo'), note: val('note') });
     } else if (kind === 'spesa') {
       await DB.put('spese', { id: U.uid(), mezzoId: mezzoId, data: val('data'), categoria: val('categoria'), importo: num('importo'), note: val('note') });
@@ -386,18 +527,17 @@
     });
     const csv = rows.map(function (r) { return r.map(U.csvEscape).join(';'); }).join('\r\n');
     download('cargest-spese-' + U.todayISO() + '.csv', '\uFEFF' + csv, 'text/csv;charset=utf-8');
-
   }
 
   async function handleDelete(btn) {
     const store = btn.dataset.store;
     const id = btn.dataset.id;
     const message = store === 'mezzi'
-      ? 'Eliminare il mezzo e tutti i suoi dati (scadenze, rifornimenti, spese, assegnazioni)?'
+      ? 'Eliminare il mezzo e tutti i suoi dati (manutenzioni, rifornimenti, spese, assegnazioni)?'
       : 'Eliminare questo record?';
     if (!confirm(message)) return;
     if (store === 'mezzi') {
-      const related = ['scadenze', 'rifornimenti', 'spese', 'assegnazioni'];
+      const related = ['manutenzioni', 'rifornimenti', 'spese', 'assegnazioni'];
       for (const s of related) {
         const rows = await DB.byIndex(s, 'mezzoId', id);
         for (const r of rows) await DB.del(s, r.id);
@@ -411,7 +551,26 @@
   const actions = {
     'toggle-form': function (btn) {
       const el = document.getElementById(btn.dataset.target);
-      if (el) el.classList.toggle('hidden');
+      if (!el) return;
+      if (el.classList.contains('hidden') && el.id === 'form-manutenzione') resetFormManutenzione();
+      el.classList.toggle('hidden');
+    },
+    'edit-manutenzione': function (btn) {
+      const m = pageData.manutenzioni.find(function (x) { return x.id === btn.dataset.id; });
+      const form = document.getElementById('form-manutenzione');
+      if (!m || !form) return;
+      form.querySelector('[name=id]').value = m.id;
+      form.querySelector('[name=categoria]').value = m.categoria;
+      popolaTipi(m.categoria, m.tipo);
+      form.querySelector('[name=dataIntervento]').value = m.dataIntervento || '';
+      form.querySelector('[name=kmIntervento]').value = m.kmIntervento != null ? m.kmIntervento : '';
+      form.querySelector('[name=prossimaData]').value = m.prossimaData || '';
+      form.querySelector('[name=prossimoKm]').value = m.prossimoKm != null ? m.prossimoKm : '';
+      form.querySelector('[name=importo]').value = m.importo != null ? m.importo : '';
+      form.querySelector('[name=note]').value = m.note || '';
+      form.querySelector('h4').textContent = 'Modifica manutenzione';
+      form.classList.remove('hidden');
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
     'del': handleDelete,
     'theme': function (btn) {
@@ -448,18 +607,24 @@
   });
 
   document.addEventListener('change', function (ev) {
-    if (ev.target.id !== 'import-file') return;
-    const file = ev.target.files[0];
-    if (!file) return;
-    file.text().then(function (text) {
-      const data = JSON.parse(text);
-      if (!confirm('Importare il backup sovrascrive tutti i dati attuali. Continuare?')) return null;
-      return DB.importAll(data).then(render);
-    }).catch(function (e) { alert('Import fallito: ' + e.message); });
+    if (ev.target.id === 'import-file') {
+      const file = ev.target.files[0];
+      if (!file) return;
+      file.text().then(function (text) {
+        const data = JSON.parse(text);
+        if (!confirm('Importare il backup sovrascrive tutti i dati attuali. Continuare?')) return null;
+        return DB.importAll(data).then(render);
+      }).catch(function (e) { alert('Import fallito: ' + e.message); });
+      return;
+    }
+    if (ev.target.matches('#form-manutenzione select[name=categoria]')) {
+      popolaTipi(ev.target.value, null);
+    }
   });
 
   async function render() {
     applyTheme();
+    pageData.manutenzioni = [];
     const hash = location.hash || '#/home';
     const parts = hash.replace(/^#\/?/, '').split('/');
     const page = parts[0] || 'home';

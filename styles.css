@@ -203,3 +203,23 @@ ol { padding-left: 20px; }
 .mezzo-head { display: flex; align-items: center; gap: 12px; }
 .grow { flex: 1; min-width: 0; }
 .col.end { align-items: flex-end; }
+
+.chart { width: 100%; height: auto; display: block; }
+.chart-val { font-size: 10px; fill: var(--muted); font-weight: 600; }
+.chart-lbl { font-size: 11px; fill: var(--muted); }
+.chart-lbl-curr { fill: var(--accent); font-weight: 800; }
+
+.donut-wrap { display: flex; align-items: center; gap: 18px; }
+.donut { width: 140px; flex-shrink: 0; }
+.donut-total { font-size: 6px; font-weight: 800; fill: var(--text); }
+.donut-lbl { font-size: 3.5px; fill: var(--muted); }
+.legend { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+.bars { display: flex; flex-direction: column; gap: 12px; }
+.bar-row { display: flex; align-items: center; gap: 10px; }
+.bar-label { width: 92px; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+.bar-track { flex: 1; background: var(--surface2); border-radius: 999px; height: 14px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: linear-gradient(90deg, #2563eb, #10b981); border-radius: 999px; }
+.bar-val { font-size: 12.5px; white-space: nowrap; }

@@ -15,6 +15,25 @@
 
   let pageData = { manutenzioni: [] };
 
+  const ICONS = {
+    car: '<path d="M3 16v-4l2-5h14l2 5v4"/><path d="M3 16h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/><path d="M5 11h14"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    fuel: '<path d="M3 22V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v18"/><path d="M3 10h10"/><path d="M13 6h4a2 2 0 0 1 2 2v9a2 2 0 0 0 4 0v-7l-3-3"/>',
+    euro: '<path d="M18.5 7a7 7 0 1 0 0 10"/><path d="M4 10h9"/><path d="M4 14h9"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    edit: '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
+    plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+    note: '<path d="M4 4h16v12l-4 4H4z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/>',
+  };
+
+  function icon(name, extraClass) {
+    return '<svg class="ic' + (extraClass ? ' ' + extraClass : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+  }
+
   function esc(s) { return U.escapeHtml(s); }
   function $(sel) { return document.querySelector(sel); }
 
@@ -23,7 +42,7 @@
   }
 
   function applyTheme() {
-    document.documentElement.setAttribute('data-theme', localStorage.getItem('cargest-theme') || 'dark');
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('cargest-theme') || 'light');
   }
 
   function options(list, selected) {
@@ -90,11 +109,11 @@
 
   function delButton(store, id, mezzoId) {
     return '<button class="btn btn-icon btn-danger" data-action="del" data-store="' + store +
-      '" data-id="' + esc(id) + '" data-mezzo="' + esc(mezzoId || '') + '" aria-label="Elimina">🗑</button>';
+      '" data-id="' + esc(id) + '" data-mezzo="' + esc(mezzoId || '') + '" aria-label="Elimina">' + icon('trash') + '</button>';
   }
 
-  function statCard(value, label) {
-    return '<div class="stat"><div class="stat-value">' + esc(value) + '</div>' +
+  function statCard(value, label, variant) {
+    return '<div class="stat stat-' + (variant || 'blue') + '"><div class="stat-value">' + esc(value) + '</div>' +
       '<div class="stat-label">' + esc(label) + '</div></div>';
   }
 
@@ -195,10 +214,10 @@
         '<div class="muted small">' + esc(righe.join(' · ')) + '</div>' +
         (infoKm ? '<div class="muted small">' + esc(infoKm) + '</div>' : '') +
         (m.importo != null ? '<div class="small">' + U.formatEuro(m.importo) + '</div>' : '') +
-        (m.note ? '<div class="muted small">📝 ' + esc(m.note) + '</div>' : '') +
+        (m.note ? '<div class="muted small">' + icon('note') + ' ' + esc(m.note) + '</div>' : '') +
         '</div><div class="col gap end">' + badgeManutenzione(m, mezzo.km, oggi) +
         '<div class="row gap">' +
-        '<button class="btn btn-icon" data-action="edit-manutenzione" data-id="' + esc(m.id) + '" aria-label="Modifica">✏️</button>' +
+        '<button class="btn btn-icon" data-action="edit-manutenzione" data-id="' + esc(m.id) + '" aria-label="Modifica">' + icon('edit') + '</button>' +
         delButton('manutenzioni', m.id, mezzo.id) +
         '</div></div></div>';
     }).join('') + '</div>';
@@ -224,16 +243,16 @@
     const lastExport = localStorage.getItem('cargest-last-export');
     const giorniDaExport = lastExport ? U.giorniAllaData(oggi, lastExport) : 9999;
 
-    let html = '<header class="page-header"><h1>🚗 Cargest</h1>' +
-      '<p class="muted">Il tuo gestionale veicoli, offline e privato.</p></header>';
+    let html = '<header class="hero">' + icon('car', 'hero-ic') +
+      '<div><h1>Cargest</h1><p>Il tuo gestionale veicoli, offline e privato.</p></div></header>';
     if (giorniDaExport > 7) {
-      html += '<div class="banner">💾 Ricorda di fare un <a href="#/impostazioni">backup JSON</a>: ' +
+      html += '<div class="banner">' + icon('database') + ' Ricorda di fare un <a href="#/impostazioni">backup JSON</a>: ' +
         "passano più di 7 giorni dall'ultimo export.</div>";
     }
     html += '<section class="stats">' +
-      statCard(mezzi.length, 'Mezzi') +
-      statCard(inScadenza.length, 'Manut. in scadenza') +
-      statCard(U.formatEuro(speseMese), 'Spese del mese') +
+      statCard(mezzi.length, 'Mezzi', 'blue') +
+      statCard(inScadenza.length, 'Manut. in scadenza', 'amber') +
+      statCard(U.formatEuro(speseMese), 'Spese del mese', 'green') +
       '</section>';
 
     html += '<h2>I tuoi mezzi</h2>';
@@ -252,7 +271,7 @@
 
     html += '<h2>Manutenzioni in scadenza</h2>';
     if (!inScadenza.length) {
-      html += '<p class="muted">Nessuna manutenzione scaduta o in scadenza (30 gg / 1.000 km). ✅</p>';
+      html += '<p class="muted">Nessuna manutenzione scaduta o in scadenza (30 gg / 1.000 km).</p>';
     } else {
       html += '<div class="list">' + inScadenza.map(function (m) {
         return '<div class="row"><div><span class="badge badge-cat">' + esc(m.categoria || 'Ordinaria') + '</span> ' +
@@ -281,7 +300,7 @@
     const manutenzioni = results[1];
     const oggi = U.todayISO();
     let html = '<header class="page-header"><h1>Mezzi</h1></header>';
-    html += '<button class="btn btn-primary" data-action="toggle-form" data-target="form-mezzo">＋ Aggiungi mezzo</button>';
+    html += '<button class="btn btn-primary" data-action="toggle-form" data-target="form-mezzo">' + icon('plus') + ' Aggiungi mezzo</button>';
     html += formMezzo(null);
     if (!mezzi.length) {
       html += '<p class="muted">Nessun mezzo ancora. Aggiungi il tuo primo veicolo.</p>';
@@ -328,16 +347,16 @@
     html += formMezzo(mezzo);
     html += '<div class="row gap"><p class="muted">Chilometri attuali: ' +
       (mezzo.km ? formatNumber(mezzo.km) + ' km' : 'non rilevati') + '</p>' +
-      '<button class="btn btn-icon" data-action="toggle-form" data-target="form-km" aria-label="Aggiorna km">✏️</button></div>';
+      '<button class="btn btn-icon" data-action="toggle-form" data-target="form-km" aria-label="Aggiorna km">' + icon('edit') + '</button></div>';
     html += formKm(mezzo);
-    if (mezzo.note) html += '<p class="note">📝 ' + esc(mezzo.note) + '</p>';
+    if (mezzo.note) html += '<p class="note">' + icon('note') + ' ' + esc(mezzo.note) + '</p>';
 
     const hasAlerts = manutenzioni.some(function (m) {
       const st = U.statoProssimaManutenzione(m, mezzo.km, oggi);
       return st.stato === 'scaduta' || st.stato === 'scadente';
     });
-    html += '<details class="card"' + (hasAlerts ? ' open' : '') + '><summary>🔧 Manutenzioni e scadenze (' + manutenzioni.length + ')</summary>' +
-      '<button class="btn" data-action="toggle-form" data-target="form-manutenzione">＋ Registra manutenzione</button>' +
+    html += '<details class="card"' + (hasAlerts ? ' open' : '') + '><summary>' + icon('wrench') + ' Manutenzioni e scadenze (' + manutenzioni.length + ')</summary>' +
+      '<button class="btn" data-action="toggle-form" data-target="form-manutenzione">' + icon('plus') + ' Registra manutenzione</button>' +
       manutenzioniList(manutenzioni, mezzo, oggi) +
       formManutenzione(id) +
       '</details>';
@@ -349,40 +368,40 @@
       if (c != null) consumoPerId[asc[i].id] = c;
     }
     const media = U.mediaConsumi(rifornimenti);
-    html += '<details class="card"><summary>⛽ Rifornimenti (' + rifornimenti.length + ')</summary>' +
-      '<button class="btn" data-action="toggle-form" data-target="form-rifornimento">＋ Aggiungi rifornimento</button>' +
+    html += '<details class="card"><summary>' + icon('fuel') + ' Rifornimenti (' + rifornimenti.length + ')</summary>' +
+      '<button class="btn" data-action="toggle-form" data-target="form-rifornimento">' + icon('plus') + ' Aggiungi rifornimento</button>' +
       (media != null ? '<p><strong>Consumo medio: ' + media.toFixed(1) + ' l/100 km</strong></p>' : '') +
       (rifornimenti.length ? '<div class="list">' + rifornimenti.map(function (r) {
         const pl = U.costoAlLitro(r.importo, r.litri);
         return '<div class="row"><div><strong>' + U.formatData(r.data) + '</strong> · ' +
           esc(r.litri) + ' l · ' + U.formatEuro(r.importo) +
           '<div class="muted small">' + formatNumber(r.km) + ' km' +
-          (consumoPerId[r.id] != null ? ' · ⛽ ' + consumoPerId[r.id].toFixed(1) + ' l/100 km' : '') +
+          (consumoPerId[r.id] != null ? ' · ' + icon('fuel') + ' ' + consumoPerId[r.id].toFixed(1) + ' l/100 km' : '') +
           (pl != null ? ' · ' + U.formatEuro(pl) + '/l' : '') + '</div>' +
-          (r.note ? '<div class="muted small">📝 ' + esc(r.note) + '</div>' : '') +
+          (r.note ? '<div class="muted small">' + icon('note') + ' ' + esc(r.note) + '</div>' : '') +
           '</div>' + delButton('rifornimenti', r.id, id) + '</div>';
       }).join('') + '</div>' : '<p class="muted">Nessun rifornimento registrato.</p>') +
       formRifornimento(id) + '</details>';
 
     const totaleSpese = spese.reduce(function (a, s) { return a + Number(s.importo || 0); }, 0);
-    html += '<details class="card"><summary>💶 Spese (' + spese.length + ')</summary>' +
-      '<button class="btn" data-action="toggle-form" data-target="form-spesa">＋ Aggiungi spesa</button>' +
+    html += '<details class="card"><summary>' + icon('euro') + ' Spese (' + spese.length + ')</summary>' +
+      '<button class="btn" data-action="toggle-form" data-target="form-spesa">' + icon('plus') + ' Aggiungi spesa</button>' +
       (spese.length ? '<p><strong>Totale: ' + U.formatEuro(totaleSpese) + '</strong></p>' : '') +
       (spese.length ? '<div class="list">' + spese.map(function (s) {
         return '<div class="row"><div><strong>' + U.formatData(s.data) + '</strong> · ' + esc(s.categoria || 'Altro') +
           '<div class="muted small">' + U.formatEuro(s.importo) + '</div>' +
-          (s.note ? '<div class="muted small">📝 ' + esc(s.note) + '</div>' : '') +
+          (s.note ? '<div class="muted small">' + icon('note') + ' ' + esc(s.note) + '</div>' : '') +
           '</div>' + delButton('spese', s.id, id) + '</div>';
       }).join('') + '</div>' : '<p class="muted">Nessuna spesa registrata.</p>') +
       formSpesa(id) + '</details>';
 
-    html += '<details class="card"><summary>👤 Assegnazioni (' + assegnazioni.length + ')</summary>' +
-      '<button class="btn" data-action="toggle-form" data-target="form-assegnazione">＋ Aggiungi assegnazione</button>' +
+    html += '<details class="card"><summary>' + icon('user') + ' Assegnazioni (' + assegnazioni.length + ')</summary>' +
+      '<button class="btn" data-action="toggle-form" data-target="form-assegnazione">' + icon('plus') + ' Aggiungi assegnazione</button>' +
       (assegnazioni.length ? '<div class="list">' + assegnazioni.map(function (a) {
         return '<div class="row"><div><strong>' + esc(a.nome) + '</strong>' +
           '<div class="muted small">' +
           (a.dal ? U.formatData(a.dal) : '?') + ' → ' + (a.al ? U.formatData(a.al) : 'oggi') + '</div>' +
-          (a.note ? '<div class="muted small">📝 ' + esc(a.note) + '</div>' : '') +
+          (a.note ? '<div class="muted small">' + icon('note') + ' ' + esc(a.note) + '</div>' : '') +
           '</div></div>' + delButton('assegnazioni', a.id, id) + '</div>';
       }).join('') + '</div>' : '<p class="muted">Nessuna assegnazione registrata.</p>') +
       formAssegnazione(id) + '</details>';
@@ -431,18 +450,18 @@
   }
 
   async function viewImpostazioni() {
-    const theme = localStorage.getItem('cargest-theme') || 'dark';
+    const theme = localStorage.getItem('cargest-theme') || 'light';
     let html = '<header class="page-header"><h1>Impostazioni</h1></header>';
     html += '<section class="card"><h3>Aspetto</h3><div class="row gap">' +
-      '<button class="btn' + (theme === 'dark' ? ' btn-primary' : '') + '" data-action="theme" data-theme="dark">🌙 Scuro</button>' +
-      '<button class="btn' + (theme === 'light' ? ' btn-primary' : '') + '" data-action="theme" data-theme="light">☀️ Chiaro</button>' +
+      '<button class="btn' + (theme === 'dark' ? ' btn-primary' : '') + '" data-action="theme" data-theme="dark">Scuro</button>' +
+      '<button class="btn' + (theme === 'light' ? ' btn-primary' : '') + '" data-action="theme" data-theme="light">Chiaro</button>' +
       '</div></section>';
     html += '<section class="card"><h3>Backup e dati</h3><div class="col gap">' +
-      '<button class="btn" data-action="export-json">⬇ Esporta backup JSON</button>' +
-      '<button class="btn" data-action="import-json">⬆ Importa backup JSON</button>' +
+      '<button class="btn" data-action="export-json">' + icon('download') + ' Esporta backup JSON</button>' +
+      '<button class="btn" data-action="import-json">' + icon('upload') + ' Importa backup JSON</button>' +
       '<input type="file" id="import-file" accept="application/json" class="hidden">' +
-      '<button class="btn" data-action="export-csv">⬇ Esporta spese CSV</button>' +
-      '<button class="btn btn-danger" data-action="clear-data">🗑 Cancella tutti i dati</button>' +
+      '<button class="btn" data-action="export-csv">' + icon('download') + ' Esporta spese CSV</button>' +
+      '<button class="btn btn-danger" data-action="clear-data">' + icon('trash') + ' Cancella tutti i dati</button>' +
       '</div></section>';
     html += '<section class="card"><h3>Installazione su iPhone</h3><ol class="muted">' +
       '<li>Apri il sito in <strong>Safari</strong></li>' +

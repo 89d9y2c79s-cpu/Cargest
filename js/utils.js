@@ -125,6 +125,56 @@
       });
   }
 
+  function meseLabel(chiave) {
+    const names = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+    const p = String(chiave).split('-');
+    return names[Number(p[1]) - 1] || chiave;
+  }
+
+  function speseUltimiMesi(spese, oggiStr, nMesi) {
+    const n = nMesi || 6;
+    const parts = String(oggiStr).split('-').map(Number);
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(parts[0], parts[1] - 1 - i, 1);
+      const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      out.push({ chiave: key, label: meseLabel(key), totale: 0, corrente: i === 0 });
+    }
+    const byKey = {};
+    out.forEach(function (o) { byKey[o.chiave] = o; });
+    (spese || []).forEach(function (s) {
+      const key = String(s.data || '').slice(0, 7);
+      if (byKey[key]) byKey[key].totale += Number(s.importo || 0);
+    });
+    return out;
+  }
+
+  function totaleSpesePerMezzo(spese, mezzi) {
+    const targa = {};
+    (mezzi || []).forEach(function (m) { targa[m.id] = m.targa; });
+    const totals = {};
+    (spese || []).forEach(function (s) {
+      totals[s.mezzoId] = (totals[s.mezzoId] || 0) + Number(s.importo || 0);
+    });
+    return Object.keys(totals).map(function (id) {
+      return { mezzoId: id, targa: targa[id] || '?', totale: totals[id] };
+    }).sort(function (a, b) { return b.totale - a.totale; });
+  }
+
+  function consumiPerMezzo(rifornimenti, mezzi) {
+    const targa = {};
+    (mezzi || []).forEach(function (m) { targa[m.id] = m.targa; });
+    const perMezzo = {};
+    (rifornimenti || []).forEach(function (r) {
+      if (!perMezzo[r.mezzoId]) perMezzo[r.mezzoId] = [];
+      perMezzo[r.mezzoId].push(r);
+    });
+    return Object.keys(perMezzo).map(function (id) {
+      const c = mediaConsumi(perMezzo[id]);
+      return c == null ? null : { mezzoId: id, targa: targa[id] || '?', consumo: c };
+    }).filter(Boolean).sort(function (a, b) { return a.consumo - b.consumo; });
+  }
+
   function escapeHtml(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -150,6 +200,10 @@
     costoAlLitro: costoAlLitro,
     costoPerKm: costoPerKm,
     mediaConsumi: mediaConsumi,
+    meseLabel: meseLabel,
+    speseUltimiMesi: speseUltimiMesi,
+    totaleSpesePerMezzo: totaleSpesePerMezzo,
+    consumiPerMezzo: consumiPerMezzo,
     statoProssimaManutenzione: statoProssimaManutenzione,
     manutenzioniInScadenza: manutenzioniInScadenza,
     escapeHtml: escapeHtml,

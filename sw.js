@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'cargest-v4';
+const CACHE_NAME = 'cargest-v5';
 const ASSETS = [
   './',
   './index.html',

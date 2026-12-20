@@ -117,6 +117,60 @@
       '<div class="stat-label">' + esc(label) + '</div></div>';
   }
 
+  const DONUT_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4'];
+
+  function graphSpeseMesi(spese, oggi) {
+    const data = U.speseUltimiMesi(spese, oggi, 6);
+    const max = Math.max.apply(null, data.map(function (d) { return d.totale; }).concat([1]));
+    const base = 118;
+    const barW = 30;
+    const gap = 300 / data.length;
+    let svg = '<svg viewBox="0 0 320 150" class="chart" role="img" aria-label="Spese degli ultimi 6 mesi">';
+    data.forEach(function (d, i) {
+      const x = 10 + i * gap + (gap - barW) / 2;
+      const h = d.totale > 0 ? Math.max(4, (d.totale / max) * 80) : 2;
+      const y = base - h;
+      const color = d.corrente ? '#2563eb' : '#93b4f5';
+      svg += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW + '" height="' + h.toFixed(1) + '" rx="5" fill="' + color + '"></rect>';
+      if (d.totale > 0) {
+        svg += '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" class="chart-val">' + Math.round(d.totale) + ' €</text>';
+      }
+      svg += '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (base + 16) + '" text-anchor="middle" class="chart-lbl' + (d.corrente ? ' chart-lbl-curr' : '') + '">' + d.label + '</text>';
+    });
+    svg += '<line x1="10" y1="' + base + '" x2="310" y2="' + base + '" stroke="var(--border)" stroke-width="1"></line></svg>';
+    return svg;
+  }
+
+  function graphDonut(items) {
+    const totale = items.reduce(function (a, x) { return a + x.totale; }, 0);
+    let offset = 0;
+    let circles = '';
+    let legend = '';
+    items.forEach(function (it, i) {
+      const color = DONUT_COLORS[i % DONUT_COLORS.length];
+      const pct = (it.totale / totale) * 100;
+      circles += '<circle cx="21" cy="21" r="15.9155" fill="none" stroke="' + color + '" stroke-width="7" stroke-dasharray="' + pct.toFixed(2) + ' ' + (100 - pct).toFixed(2) + '" stroke-dashoffset="' + (25 - offset).toFixed(2) + '"></circle>';
+      offset += pct;
+      legend += '<div class="legend-row"><span class="legend-dot" style="background:' + color + '"></span>' +
+        '<span class="grow">' + esc(it.targa) + '</span><span class="muted">' + Math.round(pct) + '%</span>' +
+        '<strong>' + U.formatEuro(it.totale) + '</strong></div>';
+    });
+    return '<div class="donut-wrap"><svg viewBox="0 0 42 42" class="donut">' + circles +
+      '<text x="21" y="20" text-anchor="middle" class="donut-total">' + Math.round(totale) + ' €</text>' +
+      '<text x="21" y="25" text-anchor="middle" class="donut-lbl">totale</text></svg>' +
+      '<div class="legend">' + legend + '</div></div>';
+  }
+
+  function graphConsumi(items) {
+    const max = Math.max.apply(null, items.map(function (x) { return x.consumo; }).concat([1]));
+    return '<div class="bars">' + items.map(function (it) {
+      const pct = Math.max(4, (it.consumo / max) * 100);
+      return '<div class="bar-row"><span class="bar-label">' + esc(it.targa) + '</span>' +
+        '<span class="bar-track"><span class="bar-fill" style="width:' + pct.toFixed(1) + '%"></span></span>' +
+        '<strong class="bar-val">' + it.consumo.toFixed(1) + ' l/100 km</strong></div>';
+    }).join('') + '</div>';
+  }
+
   function formMezzo(mezzo) {
     const m = mezzo || {};
     return '<form data-kind="mezzo" class="card form hidden" id="form-mezzo">' +
@@ -224,10 +278,11 @@
   }
 
   async function viewHome() {
-    const results = await Promise.all([DB.getAll('mezzi'), DB.getAll('manutenzioni'), DB.getAll('spese')]);
+    const results = await Promise.all([DB.getAll('mezzi'), DB.getAll('manutenzioni'), DB.getAll('spese'), DB.getAll('rifornimenti')]);
     const mezzi = results[0].slice().sort(byTarga);
     const manutenzioni = results[1];
     const spese = results[2];
+    const rifornimenti = results[3];
     const oggi = U.todayISO();
     const kmPerMezzo = {};
     mezzi.forEach(function (m) { kmPerMezzo[m.id] = m.km; });
@@ -254,6 +309,18 @@
       statCard(inScadenza.length, 'Manut. in scadenza', 'amber') +
       statCard(U.formatEuro(speseMese), 'Spese del mese', 'green') +
       '</section>';
+
+    const speseMezzi = U.totaleSpesePerMezzo(spese, mezzi);
+    const consumiMezzi = U.consumiPerMezzo(rifornimenti, mezzi);
+    if (spese.length) {
+      html += '<h2>Spese: ultimi 6 mesi</h2><div class="card">' + graphSpeseMesi(spese, oggi) + '</div>';
+    }
+    if (speseMezzi.length) {
+      html += '<h2>Spese per mezzo</h2><div class="card">' + graphDonut(speseMezzi) + '</div>';
+    }
+    if (consumiMezzi.length) {
+      html += '<h2>Consumo medio per mezzo</h2><div class="card">' + graphConsumi(consumiMezzi) + '</div>';
+    }
 
     html += '<h2>I tuoi mezzi</h2>';
     if (!mezzi.length) {

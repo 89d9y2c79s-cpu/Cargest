@@ -29,17 +29,55 @@ assert.ok(Math.abs(U.mediaConsumi(rifornimenti) - 9.5) < 1e-9);
 assert.strictEqual(U.mediaConsumi([rifornimenti[0]]), null);
 assert.strictEqual(U.mediaConsumi([]), null);
 
-const scadenze = [
-  { id: '1', data: '2025-12-01' },
-  { id: '2', data: '2026-01-20' },
-  { id: '3', data: '2026-06-01' },
+let st = U.statoProssimaManutenzione({ prossimaData: '2025-12-01' }, null, '2026-01-01');
+assert.strictEqual(st.stato, 'scaduta');
+assert.strictEqual(st.giorni, -31);
+
+st = U.statoProssimaManutenzione({ prossimaData: '2026-01-20' }, null, '2026-01-01');
+assert.strictEqual(st.stato, 'scadente');
+assert.strictEqual(st.giorni, 19);
+
+st = U.statoProssimaManutenzione({ prossimaData: '2026-06-01' }, null, '2026-01-01');
+assert.strictEqual(st.stato, 'ok');
+
+st = U.statoProssimaManutenzione({}, null, '2026-01-01');
+assert.strictEqual(st.stato, 'nessuna');
+
+st = U.statoProssimaManutenzione({ prossimoKm: 11000 }, 10500, '2026-01-01');
+assert.strictEqual(st.stato, 'scadente');
+assert.strictEqual(st.deltaKm, 500);
+
+st = U.statoProssimaManutenzione({ prossimoKm: 10000 }, 10500, '2026-01-01');
+assert.strictEqual(st.stato, 'scaduta');
+assert.strictEqual(st.deltaKm, -500);
+
+st = U.statoProssimaManutenzione({ prossimoKm: 13000 }, 10500, '2026-01-01');
+assert.strictEqual(st.stato, 'ok');
+
+st = U.statoProssimaManutenzione({ prossimoKm: 11000 }, null, '2026-01-01');
+assert.strictEqual(st.stato, 'nessuna');
+
+st = U.statoProssimaManutenzione({ prossimaData: '2026-12-01', prossimoKm: 10000 }, 10500, '2026-01-01');
+assert.strictEqual(st.stato, 'scaduta');
+
+st = U.statoProssimaManutenzione({ prossimaData: '2026-02-15' }, null, '2026-01-01', 60, 1000);
+assert.strictEqual(st.stato, 'scadente');
+st = U.statoProssimaManutenzione({ prossimaData: '2026-02-15' }, null, '2026-01-01', 30, 1000);
+assert.strictEqual(st.stato, 'ok');
+
+const manutenzioniTest = [
+  { id: 'a', mezzoId: 'm1', prossimaData: '2025-12-01' },
+  { id: 'b', mezzoId: 'm1', prossimoKm: 11000 },
+  { id: 'c', mezzoId: 'm2', prossimaData: '2026-06-01' },
+  { id: 'd', mezzoId: 'm2' },
+  { id: 'e', mezzoId: 'm2', prossimoKm: 44000 },
 ];
-assert.deepStrictEqual(U.scadenzeInScadenza(scadenze, '2026-01-01', 30).map(function (s) { return s.id; }), ['1', '2']);
-assert.deepStrictEqual(U.scadenzeInScadenza(scadenze, '2026-01-01', 0).map(function (s) { return s.id; }), ['1']);
-assert.strictEqual(U.statoScadenza('2025-12-01', '2026-01-01').stato, 'scaduta');
-assert.strictEqual(U.statoScadenza('2026-01-20', '2026-01-01').stato, 'scadente');
-assert.strictEqual(U.statoScadenza('2026-01-01', '2026-01-01').stato, 'scadente');
-assert.strictEqual(U.statoScadenza('2026-06-01', '2026-01-01').stato, 'ok');
+const kmMap = { m1: 10500, m2: 45000 };
+assert.deepStrictEqual(
+  U.manutenzioniInScadenza(manutenzioniTest, kmMap, '2026-01-01', 30, 1000).map(function (m) { return m.id; }),
+  ['a', 'e', 'b']
+);
+assert.deepStrictEqual(U.manutenzioniInScadenza([], kmMap, '2026-01-01'), []);
 
 assert.strictEqual(U.escapeHtml('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
 assert.strictEqual(U.escapeHtml(null), '');

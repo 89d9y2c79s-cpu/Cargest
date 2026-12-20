@@ -80,18 +80,49 @@
     return (litri / km) * 100;
   }
 
-  function statoScadenza(dataStr, oggiStr) {
-    const g = giorniAllaData(dataStr, oggiStr);
-    if (g < 0) return { giorni: g, stato: 'scaduta' };
-    if (g <= 30) return { giorni: g, stato: 'scadente' };
-    return { giorni: g, stato: 'ok' };
+  function statoProssimaManutenzione(m, kmAttuali, oggiStr, entroGiorni, entroKm) {
+    const gg = entroGiorni == null ? 30 : entroGiorni;
+    const kmLim = entroKm == null ? 1000 : entroKm;
+    const giorni = m && m.prossimaData ? giorniAllaData(m.prossimaData, oggiStr) : null;
+    let deltaKm = null;
+    if (m && m.prossimoKm != null && kmAttuali != null && isFinite(Number(kmAttuali))) {
+      deltaKm = Number(m.prossimoKm) - Number(kmAttuali);
+    }
+    let stato = 'nessuna';
+    if ((giorni != null && giorni < 0) || (deltaKm != null && deltaKm <= 0)) {
+      stato = 'scaduta';
+    } else if ((giorni != null && giorni <= gg) || (deltaKm != null && deltaKm <= kmLim)) {
+      stato = 'scadente';
+    } else if (giorni != null || deltaKm != null) {
+      stato = 'ok';
+    }
+    return { stato: stato, giorni: giorni, deltaKm: deltaKm };
   }
 
-  function scadenzeInScadenza(scadenze, oggiStr, entroGiorni) {
-    const limite = entroGiorni == null ? 30 : entroGiorni;
-    return (scadenze || [])
-      .filter(function (s) { return s && s.data && giorniAllaData(s.data, oggiStr) <= limite; })
-      .sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : 0; });
+  function urgency(m, kmPerMezzo, oggiStr, gg, kmLim) {
+    const st = statoProssimaManutenzione(m, kmPerMezzo ? kmPerMezzo[m.mezzoId] : null, oggiStr, gg, kmLim);
+    return {
+      rank: st.stato === 'scaduta' ? 0 : st.stato === 'scadente' ? 1 : 2,
+      giorni: st.giorni == null ? Infinity : st.giorni,
+      deltaKm: st.deltaKm == null ? Infinity : st.deltaKm,
+    };
+  }
+
+  function manutenzioniInScadenza(manutenzioni, kmPerMezzo, oggiStr, entroGiorni, entroKm) {
+    const gg = entroGiorni == null ? 30 : entroGiorni;
+    const kmLim = entroKm == null ? 1000 : entroKm;
+    return (manutenzioni || [])
+      .filter(function (m) {
+        const st = statoProssimaManutenzione(m, kmPerMezzo ? kmPerMezzo[m.mezzoId] : null, oggiStr, gg, kmLim);
+        return st.stato === 'scaduta' || st.stato === 'scadente';
+      })
+      .sort(function (a, b) {
+        const ua = urgency(a, kmPerMezzo, oggiStr, gg, kmLim);
+        const ub = urgency(b, kmPerMezzo, oggiStr, gg, kmLim);
+        if (ua.rank !== ub.rank) return ua.rank - ub.rank;
+        if (ua.giorni !== ub.giorni) return ua.giorni - ub.giorni;
+        return ua.deltaKm - ub.deltaKm;
+      });
   }
 
   function escapeHtml(s) {
@@ -119,8 +150,8 @@
     costoAlLitro: costoAlLitro,
     costoPerKm: costoPerKm,
     mediaConsumi: mediaConsumi,
-    statoScadenza: statoScadenza,
-    scadenzeInScadenza: scadenzeInScadenza,
+    statoProssimaManutenzione: statoProssimaManutenzione,
+    manutenzioniInScadenza: manutenzioniInScadenza,
     escapeHtml: escapeHtml,
     csvEscape: csvEscape,
     uid: uid,

@@ -153,3 +153,11 @@ details.card[open] summary::before { content: "▾ "; }
 
 ol { padding-left: 20px; }
 .note { font-size: 14px; }
+
+.mezzo-icon { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; }
+.mezzo-icon-lg { width: 48px; height: 48px; border-radius: 12px; }
+.mezzo-row { display: flex; align-items: center; gap: 12px; }
+.mezzo-head { display: flex; align-items: center; gap: 12px; }
+.grow { flex: 1; min-width: 0; }
+.col.end { align-items: flex-end; }
+.badge-cat { color: var(--muted); background: var(--surface2); }
